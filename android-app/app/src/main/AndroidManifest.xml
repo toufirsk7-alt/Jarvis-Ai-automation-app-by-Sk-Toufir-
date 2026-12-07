@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Jarvis AI Assistant — AndroidManifest.xml
+  Owner: Toufir Sk (com.toufirsk.jarvis)
+  Transparency Note: Every permission declared below corresponds directly to an
+  in-app automation, voice control, notification reader, or visual search feature.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.toufirsk.jarvis">
+
+    <!-- Microphone & Offline Wake-Word Listener ("Hey Arvis" / "Hey Jarvis") -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+
+    <!-- Camera Visual AI Help & Search -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Floating Overlay & Background Autostart Stability -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- System Settings, Calls, Alarms & Notifications -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
+    <application
+        android:allowBackup="true"
+        android:label="Jarvis Assistant"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Material3.DayNight.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Lightweight Offline Keyword Spotter ("Hey Guy" / "Hey Jarvis") -->
+        <service
+            android:name=".OfflineKeywordSpotterService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- Floating Rainbow Bubble Overlay on Current Phone Screen -->
+        <service
+            android:name=".FloatingRainbowBubbleService"
+            android:exported="false" />
+
+        <!-- On-Screen UI Reading, Auto YouTube Ad Skip, ZeroTap Macros & AI App Bridge -->
+        <service
+            android:name=".JarvisAccessibilityService"
+            android:exported="true"
+            android:label="Jarvis Screen Automation Engine"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/jarvis_accessibility_config" />
+        </service>
+
+        <!-- Notification Access Control & WhatsApp Alert Reader -->
+        <service
+            android:name=".JarvisNotificationListener"
+            android:exported="true"
+            android:label="Jarvis Notification Reader"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Autostart Receiver after Device Reboot -->
+        <receiver
+            android:name=".BootAutostartReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

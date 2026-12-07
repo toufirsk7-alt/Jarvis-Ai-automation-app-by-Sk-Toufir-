@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Jarvis Assistant</string>
+    <string name="jarvis_accessibility_desc">Jarvis Screen Automation Engine for Toufir Sk (YouTube Ad Skip, ZeroTap Macros, AI App Bridge)</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "Jarvis AI Assistant",
+  "description": "Offline-first Android voice assistant and automation studio for Toufir Sk with Hey Arvis wake-word detection, Gemini Vision search, on-screen accessibility automations, WhatsApp scheduling, and native AI app plugins.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
