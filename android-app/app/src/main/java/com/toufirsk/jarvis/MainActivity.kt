@@ -118,6 +118,38 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val writeSettingsBtn = Button(this).apply {
+            text = "5. Grant Modify System Settings (WRITE_SETTINGS)"
+            setOnClickListener {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            }
+        }
+
+        val deviceAdminBtn = Button(this).apply {
+            text = "6. Activate Device Admin (Lock & Deep Integration)"
+            setOnClickListener {
+                startActivity(JarvisDeviceAdminReceiver.createActivationIntent(this@MainActivity))
+            }
+        }
+
+        val testBridgeBtn = Button(this).apply {
+            text = "Test Stable ChatGPT / Gemini App Bridge"
+            setOnClickListener {
+                val ok = AiAppBridgePlugin.sendToNativeAiApp(
+                    this@MainActivity,
+                    AiAppBridgePlugin.TargetApp.CHATGPT,
+                    input.text.toString().ifBlank { "Hello from Jarvis Android Bridge" },
+                    enableFailover = true
+                )
+                statusView.text = if (ok) "Bridge handoff succeeded" else "Bridge fallback launched"
+            }
+        }
+
         root.addView(title)
         root.addView(statusView)
         root.addView(input)
@@ -126,6 +158,9 @@ class MainActivity : AppCompatActivity() {
         root.addView(notifBtn)
         root.addView(overlayBtn)
         root.addView(permsBtn)
+        root.addView(writeSettingsBtn)
+        root.addView(deviceAdminBtn)
+        root.addView(testBridgeBtn)
 
         setContentView(scroll)
     }

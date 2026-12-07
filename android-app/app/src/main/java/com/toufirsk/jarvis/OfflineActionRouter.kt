@@ -4,14 +4,15 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.KeyEvent
 import java.util.Locale
 
 /**
- * Deterministic 100% Offline Voice & System Action Router for Toufir Sk.
- * Executes app launches, calls, media track/volume controls, and Offline TTS
- * without internet access or LLM inference.
+ * Deterministic 100% Offline Voice, System Settings & Device Admin Action Router for Toufir Sk.
+ * Executes app launches, calls, media controls, WRITE_SETTINGS system modifications,
+ * and Device Admin screen locking without internet access or LLM inference.
  */
 class OfflineActionRouter(private val context: Context) {
 
@@ -34,6 +35,69 @@ class OfflineActionRouter(private val context: Context) {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
         return when {
+            cmd.contains("lock screen") || cmd.contains("lock phone") -> {
+                val locked = JarvisDeviceAdminReceiver.lockScreenNow(context)
+                if (!locked) {
+                    speakOffline("Device Admin is disabled. Please activate Jarvis Device Admin first.")
+                }
+                true
+            }
+            cmd.contains("auto brightness on") -> writeSystemInt(
+                Settings.System.SCREEN_BRIGHTNESS_MODE,
+                Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC,
+                "Auto brightness enabled."
+            )
+            cmd.contains("auto brightness off") -> writeSystemInt(
+                Settings.System.SCREEN_BRIGHTNESS_MODE,
+                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
+                "Auto brightness disabled."
+            )
+            cmd.contains("auto rotate on") -> writeSystemInt(
+                Settings.System.ACCELEROMETER_ROTATION,
+                1,
+                "Screen auto-rotate enabled."
+            )
+            cmd.contains("auto rotate off") -> writeSystemInt(
+                Settings.System.ACCELEROMETER_ROTATION,
+                0,
+                "Screen auto-rotate locked."
+            )
+            cmd.contains("screen timeout 2") -> writeSystemInt(
+                Settings.System.SCREEN_OFF_TIMEOUT,
+                120_000,
+                "Screen timeout set to 2 minutes."
+            )
+            cmd.contains("screen timeout 60") || cmd.contains("screen timeout 1") -> writeSystemInt(
+                Settings.System.SCREEN_OFF_TIMEOUT,
+                60_000,
+                "Screen timeout set to 60 seconds."
+            )
+            cmd.startsWith("brightness ") -> {
+                val pct = cmd.removePrefix("brightness ").trim().toIntOrNull()?.coerceIn(5, 100)
+                if (pct != null) {
+                    val value = (pct * 255) / 100
+                    writeSystemInt(
+                        Settings.System.SCREEN_BRIGHTNESS,
+                        value,
+                        "Brightness set to $pct percent."
+                    )
+                } else false
+            }
+            cmd.contains("silent mode") -> {
+                audio.ringerMode = AudioManager.RINGER_MODE_SILENT
+                speakOffline("Ringer set to silent mode.")
+                true
+            }
+            cmd.contains("vibrate mode") -> {
+                audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+                speakOffline("Ringer set to vibrate mode.")
+                true
+            }
+            cmd.contains("normal mode") -> {
+                audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+                speakOffline("Ringer restored to normal.")
+                true
+            }
             cmd.contains("skip ad") -> {
                 val clicked = JarvisAccessibilityService.instance?.clickNodeByText("Skip Ad") == true
                 speakOffline(if (clicked) "Skipped ad." else "No skip button found.")
@@ -85,6 +149,21 @@ class OfflineActionRouter(private val context: Context) {
             }
             else -> false
         }
+    }
+
+    private fun writeSystemInt(settingKey: String, value: Int, spokenConfirmation: String): Boolean {
+        if (!Settings.System.canWrite(context)) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            context.startActivity(intent)
+            speakOffline("Please grant Modify System Settings permission.")
+            return true
+        }
+        Settings.System.putInt(context.contentResolver, settingKey, value)
+        speakOffline(spokenConfirmation)
+        return true
     }
 
     private fun dispatchMediaKey(audio: AudioManager, keyCode: Int) {

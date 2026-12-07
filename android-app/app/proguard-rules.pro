@@ -1,0 +1,2 @@
+-keep class com.toufirsk.jarvis.** { *; }
+-dontwarn okhttp3.**

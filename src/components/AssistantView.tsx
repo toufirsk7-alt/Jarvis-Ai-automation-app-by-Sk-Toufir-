@@ -2,17 +2,21 @@ import React, { useState } from 'react';
 import {
   Bluetooth,
   Flashlight,
+  Lock,
   Mic,
   Moon,
   Pause,
   Phone,
   PhoneOff,
   Play,
+  RotateCw,
   Send,
+  Shield,
   SlidersHorizontal,
   SkipForward,
   Smartphone,
   Tv,
+  Unlock,
   Upload,
   Volume2,
   VolumeX,
@@ -21,11 +25,13 @@ import {
 import {
   AccessibilityNode,
   ActionLogEntry,
+  AiBridgeConnectionState,
   AiPersonalityPreset,
   AiRoutingMode,
   CloudEngineChoice,
   DeviceState,
   PluginItem,
+  RingerMode,
   UserProfileConfig,
   VoiceLanguagePack,
   WakeSessionState,
@@ -53,6 +59,9 @@ interface AssistantViewProps {
   onTriggerWakePhrase: () => void;
   onSpawnYouTubeAd: () => void;
   onToggleDeviceProp: (prop: 'wifi' | 'bluetooth' | 'flashlight' | 'dnd' | 'muted') => void;
+  onUpdateDeviceSettings: (patch: Partial<DeviceState>, logLabel: string) => void;
+  onLockScreenNow: () => void;
+  bridgeState: AiBridgeConnectionState;
 }
 
 const PERSONALITY_TEMPLATES: Record<AiPersonalityPreset, string> = {
@@ -91,6 +100,9 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   onTriggerWakePhrase,
   onSpawnYouTubeAd,
   onToggleDeviceProp,
+  onUpdateDeviceSettings,
+  onLockScreenNow,
+  bridgeState,
 }) => {
   const [commandInput, setCommandInput] = useState('');
   const [showCustomPanel, setShowCustomPanel] = useState(false);
@@ -420,7 +432,11 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               {routingMode === 'offline' &&
                 'Runs 100% locally without internet or API tokens: system toggles, YouTube + song play, calls, alarms, notes, and Bengali/Hindi/English TTS.'}
               {routingMode === 'ai-app-bridge' &&
-                `Direct bridge active via ${activeBridgePlugin?.name || 'Google & Gmail Account Bridge'} — relays prompts to your signed-in account without API billing.`}
+                `Direct bridge active via ${activeBridgePlugin?.name || 'Google & Gmail Account Bridge'} (${
+                  activeBridgePlugin?.id === 'plugin-chatgpt-bridge'
+                    ? bridgeState.chatGptAccount
+                    : bridgeState.geminiAccount
+                })${bridgeState.autoFailover ? ' with auto-failover enabled' : ''} — zero API billing.`}
               {routingMode === 'cloud-server' &&
                 `Active Cloud Engine: ${
                   useUnifiedOllama
@@ -530,7 +546,23 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               </span>
             </div>
 
-            {device.activeApp === 'YouTube' ? (
+            {device.screenLocked ? (
+              <div className="mt-3 flex flex-col items-center justify-center rounded-lg border border-slate-700 bg-slate-950/90 px-4 py-8 text-center">
+                <Lock className="h-6 w-6 text-sky-400" />
+                <div className="mt-2 text-sm font-semibold text-white">Device Locked via Device Admin</div>
+                <p className="mt-1 text-xs text-slate-400">
+                  Locked immediately using <code className="font-mono">DevicePolicyManager.lockNow()</code>.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onSubmitVoiceText('Unlock screen')}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-700"
+                >
+                  <Unlock className="h-3.5 w-3.5" />
+                  <span>Unlock Screen</span>
+                </button>
+              </div>
+            ) : device.activeApp === 'YouTube' ? (
               <div className="mt-3 space-y-3">
                 <div className="relative rounded-lg bg-slate-800 p-4">
                   <div className="flex items-center gap-2 text-xs text-slate-300">
@@ -680,6 +712,152 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               <span className="font-semibold">DND</span>
               <span className="text-[11px]">{device.dnd ? 'Silent' : 'Off'}</span>
             </button>
+          </div>
+
+          {/* Modify System Settings & Device Admin Deep Control */}
+          <div className="mt-5 border-t border-slate-100 pt-4 space-y-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-slate-800">Modify System Settings &amp; Device Admin</span>
+              <span className="font-mono tabular-nums text-slate-500">
+                {device.deviceAdminEnabled ? 'Admin Active' : 'Admin Off'} · {device.screenTimeoutSeconds}s sleep
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <div className="flex items-center justify-between text-xs">
+                  <label htmlFor="sys-brightness-slider" className="font-medium text-slate-700">
+                    Brightness ({device.brightness}%)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateDeviceSettings(
+                        { autoBrightness: !device.autoBrightness },
+                        `Auto-brightness ${!device.autoBrightness ? 'on' : 'off'}`
+                      )
+                    }
+                    className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                      device.autoBrightness
+                        ? 'bg-sky-600 text-white'
+                        : 'border border-slate-300 bg-white text-slate-600'
+                    }`}
+                  >
+                    Auto: {device.autoBrightness ? 'On' : 'Off'}
+                  </button>
+                </div>
+                <input
+                  id="sys-brightness-slider"
+                  type="range"
+                  min={5}
+                  max={100}
+                  value={device.brightness}
+                  onChange={(e) =>
+                    onUpdateDeviceSettings(
+                      { brightness: Number(e.target.value), autoBrightness: false },
+                      `Brightness set to ${e.target.value}%`
+                    )
+                  }
+                  className="mt-2 w-full accent-sky-600"
+                />
+              </div>
+
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="sys-timeout-select" className="text-xs font-medium text-slate-700">
+                    Screen Timeout
+                  </label>
+                  <select
+                    id="sys-timeout-select"
+                    value={device.screenTimeoutSeconds}
+                    onChange={(e) =>
+                      onUpdateDeviceSettings(
+                        { screenTimeoutSeconds: Number(e.target.value) as 30 | 60 | 120 | 300 },
+                        `Screen timeout set to ${e.target.value}s`
+                      )
+                    }
+                    className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-mono text-slate-800"
+                  >
+                    <option value={30}>30 sec</option>
+                    <option value={60}>1 min</option>
+                    <option value={120}>2 min</option>
+                    <option value={300}>5 min</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="sys-ringer-select" className="text-xs font-medium text-slate-700">
+                    Ringer Mode
+                  </label>
+                  <select
+                    id="sys-ringer-select"
+                    value={device.ringerMode}
+                    onChange={(e) => {
+                      const mode = e.target.value as RingerMode;
+                      onUpdateDeviceSettings(
+                        { ringerMode: mode, dnd: mode === 'silent' },
+                        `Ringer mode set to ${mode}`
+                      );
+                    }}
+                    className="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800"
+                  >
+                    <option value="normal">Normal</option>
+                    <option value="vibrate">Vibrate</option>
+                    <option value="silent">Silent</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateDeviceSettings(
+                    { autoRotate: !device.autoRotate },
+                    `Auto-rotate ${!device.autoRotate ? 'enabled' : 'locked'}`
+                  )
+                }
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                  device.autoRotate
+                    ? 'border-sky-200 bg-sky-50 text-sky-900'
+                    : 'border-slate-200 bg-white text-slate-600'
+                }`}
+              >
+                <RotateCw className="h-3.5 w-3.5" />
+                <span>Auto-Rotate: {device.autoRotate ? 'On' : 'Locked'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateDeviceSettings(
+                    {
+                      deviceAdminEnabled: !device.deviceAdminEnabled,
+                      screenLocked: !device.deviceAdminEnabled ? device.screenLocked : false,
+                    },
+                    `Device Admin ${!device.deviceAdminEnabled ? 'activated' : 'deactivated'}`
+                  )
+                }
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                  device.deviceAdminEnabled
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                    : 'border-slate-200 bg-white text-slate-700'
+                }`}
+              >
+                <Shield className="h-3.5 w-3.5" />
+                <span>Device Admin: {device.deviceAdminEnabled ? 'Active' : 'Off'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onLockScreenNow}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                <span>Lock Screen</span>
+              </button>
+            </div>
           </div>
 
           {/* Live Accessibility Nodes Readout */}

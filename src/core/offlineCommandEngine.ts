@@ -501,7 +501,140 @@ export function executeOfflineCommand(
     };
   }
 
-  // 8. System Settings Toggles (Wi-Fi, Bluetooth, Flashlight, DND, Brightness)
+  // 8. Modify System Settings & Device Admin Controls
+  if (/\b(lock\s*(?:the\s*)?(?:screen|phone|device))\b/i.test(cmd)) {
+    if (!nextDevice.deviceAdminEnabled) {
+      return {
+        handled: true,
+        nextDevice,
+        spokenReply:
+          'Device Admin is currently disabled. Enable Device Administrator in System Controls or Plugins & APK to lock the screen.',
+        actionType: 'device-admin-required',
+      };
+    }
+    nextDevice.screenLocked = true;
+    return {
+      handled: true,
+      nextDevice,
+      spokenReply: localized(
+        lang,
+        'Screen locked immediately via Device Admin policy.',
+        'ডিভাইস অ্যাডমিন দিয়ে স্ক্রিন লক করা হয়েছে।',
+        'डिवाइस एडमिन द्वारा स्क्रीन लॉक कर दी गई है।'
+      ),
+      actionType: 'device-admin-lock',
+    };
+  }
+  if (/\b(unlock\s*(?:the\s*)?(?:screen|phone|device))\b/i.test(cmd)) {
+    nextDevice.screenLocked = false;
+    return {
+      handled: true,
+      nextDevice,
+      spokenReply: 'Screen unlocked and ready.',
+      actionType: 'device-admin-unlock',
+    };
+  }
+  if (/\bdevice\s*admin\s*(on|enable|activate)\b/i.test(cmd)) {
+    nextDevice.deviceAdminEnabled = true;
+    return {
+      handled: true,
+      nextDevice,
+      spokenReply: 'Device Administrator integration enabled.',
+      actionType: 'device-admin-toggle',
+    };
+  }
+  if (/\bdevice\s*admin\s*(off|disable|deactivate)\b/i.test(cmd)) {
+    nextDevice.deviceAdminEnabled = false;
+    nextDevice.screenLocked = false;
+    return {
+      handled: true,
+      nextDevice,
+      spokenReply: 'Device Administrator integration disabled.',
+      actionType: 'device-admin-toggle',
+    };
+  }
+  if (/\bauto\s*-?\s*brightness\s*(on|enable)\b/i.test(cmd)) {
+    nextDevice.autoBrightness = true;
+    return {
+      handled: true,
+      nextDevice,
+      spokenReply: 'Adaptive auto-brightness enabled in system settings.',
+      actionType: 'system-auto-brightness',
+    };
+  }
+  if (/\bauto\s*-?\s*brightness\s*(off|disable)\b/i.test(cmd)) {
+    nextDevice.autoBrightness = false;
+    return {
+      handled: true,
+      nextDevice,
+      spokenReply: 'Adaptive auto-brightness disabled.',
+      actionType: 'system-auto-brightness',
+    };
+  }
+  if (/\bauto\s*-?\s*rotate\s*(on|enable)\b/i.test(cmd)) {
+    nextDevice.autoRotate = true;
+    return {
+      handled: true,
+      nextDevice,
+      spokenReply: 'Screen auto-rotation turned on.',
+      actionType: 'system-auto-rotate',
+    };
+  }
+  if (/\bauto\s*-?\s*rotate\s*(off|disable)\b/i.test(cmd)) {
+    nextDevice.autoRotate = false;
+    return {
+      handled: true,
+      nextDevice,
+      spokenReply: 'Screen auto-rotation locked to portrait.',
+      actionType: 'system-auto-rotate',
+    };
+  }
+  const timeoutMatch =
+    /\b(?:screen\s*)?timeout\s*(?:to\s*)?(\d+)\s*(s|sec|seconds?|m|min|minutes?)?\b/i.exec(cmd);
+  if (timeoutMatch) {
+    const rawVal = Number(timeoutMatch[1]);
+    const unit = (timeoutMatch[2] || 's').toLowerCase();
+    const totalSec = unit.startsWith('m') ? rawVal * 60 : rawVal;
+    const validTimeout: 30 | 60 | 120 | 300 =
+      totalSec <= 30 ? 30 : totalSec <= 60 ? 60 : totalSec <= 120 ? 120 : 300;
+    nextDevice.screenTimeoutSeconds = validTimeout;
+    return {
+      handled: true,
+      nextDevice,
+      spokenReply: `Screen sleep timeout modified to ${validTimeout} seconds.`,
+      actionType: 'system-timeout',
+    };
+  }
+  if (/\bsilent\s*mode\b|\bringer\s*silent\b/i.test(cmd)) {
+    nextDevice.ringerMode = 'silent';
+    nextDevice.dnd = true;
+    return {
+      handled: true,
+      nextDevice,
+      spokenReply: 'Phone ringer set to Silent mode.',
+      actionType: 'system-ringer',
+    };
+  }
+  if (/\bvibrate\s*mode\b|\bringer\s*vibrate\b/i.test(cmd)) {
+    nextDevice.ringerMode = 'vibrate';
+    nextDevice.dnd = false;
+    return {
+      handled: true,
+      nextDevice,
+      spokenReply: 'Phone ringer set to Vibrate mode.',
+      actionType: 'system-ringer',
+    };
+  }
+  if (/\b(normal\s*(?:mode|ringer)|ring\s*mode)\b/i.test(cmd)) {
+    nextDevice.ringerMode = 'normal';
+    nextDevice.dnd = false;
+    return {
+      handled: true,
+      nextDevice,
+      spokenReply: 'Phone ringer restored to Normal sound mode.',
+      actionType: 'system-ringer',
+    };
+  }
   if (/\bwi-?fi\s*(on|enable)\b/i.test(cmd)) {
     nextDevice.wifi = true;
     return { handled: true, nextDevice, spokenReply: 'Wi-Fi turned on.', actionType: 'system-wifi' };
@@ -536,6 +669,7 @@ export function executeOfflineCommand(
   }
   const brightMatch = /\bbrightness\s*(?:to\s*)?(\d{1,3})\b/i.exec(cmd);
   if (brightMatch) {
+    nextDevice.autoBrightness = false;
     nextDevice.brightness = clamp(Number(brightMatch[1]), 5, 100);
     return {
       handled: true,

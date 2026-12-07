@@ -448,6 +448,13 @@ const ANDROID_FILES_CATALOG = [
     summary: 'No-API-Key plugin bridge connecting directly to Gemini, ChatGPT, and Claude apps.',
   },
   {
+    id: 'device-admin',
+    title: 'JarvisDeviceAdminReceiver.kt',
+    path: 'android-app/app/src/main/java/com/toufirsk/jarvis/JarvisDeviceAdminReceiver.kt',
+    language: 'kotlin',
+    summary: 'Device Administrator receiver enabling instant voice lock-screen and deep Android policy control.',
+  },
+  {
     id: 'github-apk',
     title: 'build-apk.yml',
     path: '.github/workflows/build-apk.yml',

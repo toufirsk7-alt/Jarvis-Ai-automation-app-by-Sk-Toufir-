@@ -42,6 +42,23 @@ export interface AccessibilityNode {
   isAdControl?: boolean;
 }
 
+export type RingerMode = 'normal' | 'vibrate' | 'silent';
+
+export type BridgeRelayStrategy = 'native-intent' | 'accessibility-paste' | 'web-session';
+
+export interface AiBridgeConnectionState {
+  geminiConnected: boolean;
+  geminiAccount: string;
+  geminiStrategy: BridgeRelayStrategy;
+  chatGptConnected: boolean;
+  chatGptAccount: string;
+  chatGptStrategy: BridgeRelayStrategy;
+  autoFailover: boolean;
+  retryAttempts: number;
+  lastTestedBridge: string | null;
+  lastTestSummary: string | null;
+}
+
 export interface DeviceState {
   ownerName: string;
   activeApp: string;
@@ -49,6 +66,12 @@ export interface DeviceState {
   volume: number;
   muted: boolean;
   brightness: number;
+  autoBrightness: boolean;
+  screenTimeoutSeconds: 30 | 60 | 120 | 300;
+  autoRotate: boolean;
+  ringerMode: RingerMode;
+  deviceAdminEnabled: boolean;
+  screenLocked: boolean;
   wifi: boolean;
   bluetooth: boolean;
   flashlight: boolean;

@@ -8,6 +8,7 @@ import { PluginsApkView } from './components/PluginsApkView';
 import { FloatingRainbowBubble } from './components/FloatingRainbowBubble';
 import {
   ActionLogEntry,
+  AiBridgeConnectionState,
   AiRoutingMode,
   AlarmReminderItem,
   AppNotificationItem,
@@ -27,6 +28,7 @@ import {
   INITIAL_ACTION_LOGS,
   INITIAL_ALARMS,
   INITIAL_AUTOMATION_RULES,
+  INITIAL_BRIDGE_STATE,
   INITIAL_DEVICE_STATE,
   INITIAL_NOTIFICATIONS,
   INITIAL_PERMISSIONS,
@@ -46,6 +48,7 @@ import {
 import { executeOfflineCommand } from './core/offlineCommandEngine';
 import { buildScreenAccessibilityTree, evaluateScreenAutomations } from './core/automationEngine';
 import { generateLocalWhatsAppReply } from './core/nonApiFeatures';
+import { resolveStableBridgeRoute, runBridgeSelfTest } from './core/bridgeRouter';
 import {
   GmailSummaryItem,
   fetchRecentGmailMessages,
@@ -118,8 +121,7 @@ export default function App() {
   const [gmailLoading, setGmailLoading] = useState(false);
   const [gmailError, setGmailError] = useState('');
 
-  const [chatGptConnected, setChatGptConnected] = useState(false);
-  const [chatGptAccountLabel, setChatGptAccountLabel] = useState('toufirsk7@gmail.com');
+  const [bridgeState, setBridgeState] = useState<AiBridgeConnectionState>(INITIAL_BRIDGE_STATE);
 
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [micContinuous, setMicContinuous] = useState(false);
@@ -331,11 +333,9 @@ export default function App() {
       }
 
       if (routingMode === 'ai-app-bridge') {
-        const activeBridge = plugins.find((p) => p.mode === 'app-bridge' && p.active);
-        const bridgeName = activeBridge?.name || 'Google & Gmail Account Bridge';
-        const bridgeMsg = `Relayed "${commandToExecute}" via ${bridgeName} without API billing.`;
-        speakOffline(bridgeMsg);
-        appendLog('ai-bridge', commandToExecute, bridgeMsg, false);
+        const plan = resolveStableBridgeRoute(commandToExecute, plugins, bridgeState);
+        speakOffline(plan.outcomeMessage);
+        appendLog('ai-bridge', `${plan.selectedBridge} Relay`, plan.outcomeMessage, false);
         return;
       }
 
@@ -384,6 +384,7 @@ export default function App() {
       alarms,
       routingMode,
       plugins,
+      bridgeState,
       cloudEngine,
       useUnifiedOllama,
       ollamaEndpoint,
@@ -521,6 +522,22 @@ export default function App() {
                 return next;
               })
             }
+            onUpdateDeviceSettings={(patch, logLabel) => {
+              setDevice((d) => ({ ...d, ...patch }));
+              if (typeof patch.deviceAdminEnabled === 'boolean') {
+                setPermissions((prev) =>
+                  prev.map((perm) =>
+                    perm.id === 'perm-device-admin'
+                      ? { ...perm, granted: patch.deviceAdminEnabled! }
+                      : perm
+                  )
+                );
+              }
+              appendLog('offline-voice', 'Modify System Settings', logLabel, true);
+              speakOffline(logLabel);
+            }}
+            onLockScreenNow={() => void handleVoiceOrTextCommand('Lock screen')}
+            bridgeState={bridgeState}
           />
         )}
 
@@ -746,12 +763,49 @@ export default function App() {
             googleUserEmail={googleUserEmail}
             onGoogleSignIn={() => void handleGoogleSignIn()}
             onGoogleSignOut={() => void signOutGoogleWorkspace()}
-            chatGptAccountConnected={chatGptConnected}
-            chatGptAccountLabel={chatGptAccountLabel}
-            onConnectChatGptAccount={(label) => {
-              setChatGptAccountLabel(label);
-              setChatGptConnected(true);
-              appendLog('ai-bridge', 'ChatGPT Bridge Linked', `Linked account ${label}`, false);
+            bridgeState={bridgeState}
+            onUpdateBridgeState={(patch) => setBridgeState((prev) => ({ ...prev, ...patch }))}
+            onQuickConnectBridge={(target, account) => {
+              const resolvedAccount = (account || '').trim() || 'toufirsk7@gmail.com';
+              const targetPluginId =
+                target === 'chatgpt' ? 'plugin-chatgpt-bridge' : 'plugin-gemini-native';
+              setBridgeState((prev) => ({
+                ...prev,
+                ...(target === 'chatgpt'
+                  ? { chatGptConnected: true, chatGptAccount: resolvedAccount }
+                  : { geminiConnected: true, geminiAccount: resolvedAccount }),
+                lastTestedBridge: target,
+                lastTestSummary: `${
+                  target === 'chatgpt' ? 'ChatGPT' : 'Google Gemini'
+                } bridge connected & activated for ${resolvedAccount}.`,
+              }));
+              setPlugins((prev) =>
+                prev.map((p) =>
+                  p.mode === 'app-bridge'
+                    ? { ...p, installed: p.id === targetPluginId ? true : p.installed, active: p.id === targetPluginId }
+                    : p
+                )
+              );
+              setRoutingMode('ai-app-bridge');
+              appendLog(
+                'ai-bridge',
+                `Connect ${target === 'chatgpt' ? 'ChatGPT' : 'Gemini'} Bridge`,
+                `Linked ${resolvedAccount} in AI App Bridge mode`,
+                false
+              );
+              speakOffline(
+                `${target === 'chatgpt' ? 'ChatGPT' : 'Gemini'} bridge connected and active.`
+              );
+            }}
+            onTestBridge={(target) => {
+              const check = runBridgeSelfTest(target, bridgeState);
+              setBridgeState((prev) => ({
+                ...prev,
+                lastTestedBridge: target,
+                lastTestSummary: check.summary,
+              }));
+              appendLog('ai-bridge', `Verify ${target} bridge`, check.summary, false);
+              speakOffline(check.summary);
             }}
             onTogglePluginInstall={(id) =>
               setPlugins((prev) =>
@@ -776,11 +830,18 @@ export default function App() {
                 setRoutingMode('ai-app-bridge');
               }
             }}
-            onTogglePermission={(id) =>
+            onTogglePermission={(id) => {
               setPermissions((prev) =>
                 prev.map((perm) => (perm.id === id ? { ...perm, granted: !perm.granted } : perm))
-              )
-            }
+              );
+              if (id === 'perm-device-admin') {
+                setDevice((d) => ({
+                  ...d,
+                  deviceAdminEnabled: !d.deviceAdminEnabled,
+                  screenLocked: !d.deviceAdminEnabled ? d.screenLocked : false,
+                }));
+              }
+            }}
           />
         )}
       </main>

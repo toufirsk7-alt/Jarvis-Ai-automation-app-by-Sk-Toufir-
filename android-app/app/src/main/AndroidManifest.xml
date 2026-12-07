@@ -94,5 +94,19 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- Device Administrator Receiver for Deep Lock & System Policy Control -->
+        <receiver
+            android:name=".JarvisDeviceAdminReceiver"
+            android:exported="true"
+            android:label="Jarvis Device Admin"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/jarvis_device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

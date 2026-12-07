@@ -1,5 +1,6 @@
 import {
   ActionLogEntry,
+  AiBridgeConnectionState,
   AlarmReminderItem,
   AppNotificationItem,
   AutomationRule,
@@ -26,6 +27,19 @@ export const INITIAL_USER_PROFILE: UserProfileConfig = {
   floatingBubbleEnabled: true,
 };
 
+export const INITIAL_BRIDGE_STATE: AiBridgeConnectionState = {
+  geminiConnected: true,
+  geminiAccount: 'toufirsk7@gmail.com',
+  geminiStrategy: 'native-intent',
+  chatGptConnected: true,
+  chatGptAccount: 'toufirsk7@gmail.com',
+  chatGptStrategy: 'accessibility-paste',
+  autoFailover: true,
+  retryAttempts: 2,
+  lastTestedBridge: null,
+  lastTestSummary: null,
+};
+
 export const INITIAL_DEVICE_STATE: DeviceState = {
   ownerName: 'Toufir Sk',
   activeApp: 'YouTube',
@@ -33,6 +47,12 @@ export const INITIAL_DEVICE_STATE: DeviceState = {
   volume: 60,
   muted: false,
   brightness: 72,
+  autoBrightness: false,
+  screenTimeoutSeconds: 60,
+  autoRotate: true,
+  ringerMode: 'normal',
+  deviceAdminEnabled: true,
+  screenLocked: false,
   wifi: true,
   bluetooth: true,
   flashlight: false,
@@ -473,9 +493,17 @@ export const INITIAL_PERMISSIONS: SystemPermissionItem[] = [
     id: 'perm-settings',
     androidPermission: 'android.permission.WRITE_SETTINGS',
     label: 'Modify System Settings',
-    purpose: 'Controls screen brightness, Do Not Disturb, flashlight, media volume, and Wi-Fi/Bluetooth.',
+    purpose: 'Controls screen brightness, auto-brightness, screen timeout, auto-rotate, ringer mode, DND, and media volume.',
     granted: true,
-    critical: false,
+    critical: true,
+  },
+  {
+    id: 'perm-device-admin',
+    androidPermission: 'android.permission.BIND_DEVICE_ADMIN',
+    label: 'Device Administrator (Deep Lock & Policy Control)',
+    purpose: 'Enables instant voice screen locking, failed-unlock watchdog protection, and deep OEM system policy control.',
+    granted: true,
+    critical: true,
   },
   {
     id: 'perm-calls',

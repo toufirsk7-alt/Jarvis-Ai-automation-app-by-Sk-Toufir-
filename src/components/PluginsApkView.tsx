@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Download, FileCode2, Plug, ShieldCheck, UserCheck } from 'lucide-react';
-import { CloudEngineChoice, PluginItem, SystemPermissionItem } from '../core/types';
+import { CheckCircle2, Download, FileCode2, Plug, RefreshCw, ShieldCheck, UserCheck } from 'lucide-react';
+import {
+  AiBridgeConnectionState,
+  BridgeRelayStrategy,
+  CloudEngineChoice,
+  PluginItem,
+  SystemPermissionItem,
+} from '../core/types';
 
 interface AndroidFileEntry {
   id: string;
@@ -37,9 +43,10 @@ interface PluginsApkViewProps {
   googleUserEmail: string | null;
   onGoogleSignIn: () => void;
   onGoogleSignOut: () => void;
-  chatGptAccountConnected: boolean;
-  chatGptAccountLabel: string;
-  onConnectChatGptAccount: (emailOrHandle: string) => void;
+  bridgeState: AiBridgeConnectionState;
+  onUpdateBridgeState: (patch: Partial<AiBridgeConnectionState>) => void;
+  onQuickConnectBridge: (target: 'gemini' | 'chatgpt', account?: string) => void;
+  onTestBridge: (target: 'gemini' | 'chatgpt') => void;
   onTogglePluginInstall: (id: string) => void;
   onActivateBridgePlugin: (id: string) => void;
   onTogglePermission: (id: string) => void;
@@ -65,9 +72,10 @@ export const PluginsApkView: React.FC<PluginsApkViewProps> = ({
   googleUserEmail,
   onGoogleSignIn,
   onGoogleSignOut,
-  chatGptAccountConnected,
-  chatGptAccountLabel,
-  onConnectChatGptAccount,
+  bridgeState,
+  onUpdateBridgeState,
+  onQuickConnectBridge,
+  onTestBridge,
   onTogglePluginInstall,
   onActivateBridgePlugin,
   onTogglePermission,
@@ -76,7 +84,8 @@ export const PluginsApkView: React.FC<PluginsApkViewProps> = ({
   const [androidFiles, setAndroidFiles] = useState<AndroidFileEntry[]>([]);
   const [selectedFileId, setSelectedFileId] = useState<string>('floating-bubble');
   const [serverProviders, setServerProviders] = useState<HealthProviders | null>(null);
-  const [chatGptInput, setChatGptInput] = useState(chatGptAccountLabel);
+  const [geminiInput, setGeminiInput] = useState(bridgeState.geminiAccount);
+  const [chatGptInput, setChatGptInput] = useState(bridgeState.chatGptAccount);
 
   useEffect(() => {
     fetch('/api/health')
@@ -264,76 +273,204 @@ export const PluginsApkView: React.FC<PluginsApkViewProps> = ({
             </div>
           </section>
 
-          {/* Google / Gmail & ChatGPT Account Sign-In Bridges */}
-          <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                  <UserCheck className="h-4 w-4 text-sky-700" />
-                  <span>Google &amp; Gmail Account Login</span>
-                </div>
-                <span className="text-xs font-semibold text-sky-700">
-                  {googleUserEmail ? 'Signed In' : 'Not Connected'}
-                </span>
+          {/* Stable 1-Tap Gemini & ChatGPT AI App Bridge Hub */}
+          <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Stable AI App Bridge (1-Tap ChatGPT &amp; Google Gemini Account Connect)
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Connect your signed-in ChatGPT and Gemini accounts with zero API key, automatic retry guards, and seamless failover.
+                </p>
               </div>
-              <p className="mt-1.5 text-xs text-slate-600">
-                Sign in with Google to authorize Gmail inbox reading, email sending, and native Google account linking.
-              </p>
-              <div className="mt-4">
-                {googleUserEmail ? (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-mono text-slate-800">{googleUserEmail}</span>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={bridgeState.autoFailover}
+                    onChange={(e) => onUpdateBridgeState({ autoFailover: e.target.checked })}
+                  />
+                  <span>Auto-Failover (Gemini &harr; ChatGPT)</span>
+                </label>
+                <select
+                  aria-label="Bridge retry guard attempts"
+                  value={bridgeState.retryAttempts}
+                  onChange={(e) => onUpdateBridgeState({ retryAttempts: Number(e.target.value) })}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-mono text-slate-800"
+                >
+                  <option value={1}>1x Retry</option>
+                  <option value={2}>2x Retry</option>
+                  <option value={3}>3x Retry</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {/* Google / Gemini Bridge */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                    <UserCheck className="h-4 w-4 text-sky-700" />
+                    <span>Google &amp; Gemini Account Bridge</span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>{googleUserEmail ? 'OAuth Live' : bridgeState.geminiConnected ? 'Quick-Linked' : 'Disconnected'}</span>
+                  </span>
+                </div>
+
+                <p className="text-xs text-slate-600">
+                  Relays prompts directly to <code className="font-mono">com.google.android.apps.bard</code> or your signed-in Google account with zero API billing.
+                </p>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="gemini-bridge-account" className="block text-[11px] font-medium text-slate-600">
+                      Google / Gemini Account
+                    </label>
+                    <input
+                      id="gemini-bridge-account"
+                      type="text"
+                      value={googleUserEmail || geminiInput}
+                      onChange={(e) => setGeminiInput(e.target.value)}
+                      placeholder="toufirsk7@gmail.com"
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="gemini-bridge-strategy" className="block text-[11px] font-medium text-slate-600">
+                      Connection Strategy
+                    </label>
+                    <select
+                      id="gemini-bridge-strategy"
+                      value={bridgeState.geminiStrategy}
+                      onChange={(e) =>
+                        onUpdateBridgeState({ geminiStrategy: e.target.value as BridgeRelayStrategy })
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                    >
+                      <option value="native-intent">Native Android App Intent</option>
+                      <option value="accessibility-paste">Accessibility Auto-Paste</option>
+                      <option value="web-session">Signed-In Web Session</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onQuickConnectBridge('gemini', googleUserEmail || geminiInput)}
+                    className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700"
+                  >
+                    1-Tap Connect &amp; Activate Gemini
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onTestBridge('gemini')}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>Verify Bridge</span>
+                  </button>
+                  {googleUserEmail ? (
                     <button
                       type="button"
                       onClick={onGoogleSignOut}
                       className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
                     >
-                      Sign Out
+                      Sign Out OAuth
                     </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onGoogleSignIn}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100"
+                    >
+                      Sign in with Google
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* ChatGPT Bridge */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                    <Plug className="h-4 w-4 text-emerald-700" />
+                    <span>ChatGPT Account AI App Bridge</span>
                   </div>
-                ) : (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>{bridgeState.chatGptConnected ? 'Connected' : 'Disconnected'}</span>
+                  </span>
+                </div>
+
+                <p className="text-xs text-slate-600">
+                  Connects to <code className="font-mono">com.openai.chatgpt</code> via clipboard + Accessibility auto-paste or web fallback without an API key.
+                </p>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="chatgpt-bridge-account" className="block text-[11px] font-medium text-slate-600">
+                      ChatGPT Account Handle
+                    </label>
+                    <input
+                      id="chatgpt-bridge-account"
+                      type="text"
+                      value={chatGptInput}
+                      onChange={(e) => setChatGptInput(e.target.value)}
+                      placeholder="toufirsk7@gmail.com"
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="chatgpt-bridge-strategy" className="block text-[11px] font-medium text-slate-600">
+                      Connection Strategy
+                    </label>
+                    <select
+                      id="chatgpt-bridge-strategy"
+                      value={bridgeState.chatGptStrategy}
+                      onChange={(e) =>
+                        onUpdateBridgeState({ chatGptStrategy: e.target.value as BridgeRelayStrategy })
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                    >
+                      <option value="accessibility-paste">Accessibility Auto-Paste</option>
+                      <option value="native-intent">Native Android App Intent</option>
+                      <option value="web-session">Signed-In Web Session</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={onGoogleSignIn}
-                    className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                    onClick={() => onQuickConnectBridge('chatgpt', chatGptInput)}
+                    className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                   >
-                    <span>Sign in with Google</span>
+                    1-Tap Connect &amp; Activate ChatGPT
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => onTestBridge('chatgpt')}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>Verify Bridge</span>
+                  </button>
+                </div>
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                  <Plug className="h-4 w-4 text-emerald-700" />
-                  <span>ChatGPT Account AI App Bridge</span>
-                </div>
-                <span className="text-xs font-semibold text-emerald-700">
-                  {chatGptAccountConnected ? 'Linked' : 'Ready'}
-                </span>
+            {bridgeState.lastTestSummary && (
+              <div
+                className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900"
+                data-testid="bridge-health-result"
+              >
+                <strong className="font-semibold">Bridge Self-Test:</strong> {bridgeState.lastTestSummary}
               </div>
-              <p className="mt-1.5 text-xs text-slate-600">
-                Links your phone&apos;s signed-in ChatGPT account (`com.openai.chatgpt`) to Jarvis AI App Bridge without requiring an OpenAI API key.
-              </p>
-              <div className="mt-4 flex gap-2">
-                <input
-                  type="text"
-                  aria-label="ChatGPT account handle"
-                  value={chatGptInput}
-                  onChange={(e) => setChatGptInput(e.target.value)}
-                  placeholder="toufirsk7@gmail.com"
-                  className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={() => onConnectChatGptAccount(chatGptInput)}
-                  className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-                >
-                  {chatGptAccountConnected ? 'Update Bridge' : 'Link Account'}
-                </button>
-              </div>
-            </div>
+            )}
           </section>
 
           {/* Plugin Store Cards */}

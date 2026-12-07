@@ -14,11 +14,14 @@ import {
   generateLocalWhatsAppReply,
   parseVoiceVaultEntry,
 } from './nonApiFeatures';
+import { resolveStableBridgeRoute, runBridgeSelfTest } from './bridgeRouter';
 import {
   INITIAL_ALARMS,
   INITIAL_AUTOMATION_RULES,
+  INITIAL_BRIDGE_STATE,
   INITIAL_DEVICE_STATE,
   INITIAL_NOTIFICATIONS,
+  INITIAL_PLUGINS,
   INITIAL_WHATSAPP_AUTO_REPLIES,
 } from './seedData';
 
@@ -125,4 +128,66 @@ test('non-API utilities extract OTPs, parse voice expenses, and draft multilingu
 
   const replyBn = generateLocalWhatsAppReply('Hello brother', 'Aarav', INITIAL_WHATSAPP_AUTO_REPLIES, 'bn-IN');
   assert.ok(replyBn.includes('Sk Toufir'));
+});
+
+test('offline system settings and Device Admin policy guard work deterministically', () => {
+  const nodes = buildScreenAccessibilityTree(INITIAL_DEVICE_STATE);
+
+  const timeoutRes = executeOfflineCommand('screen timeout 2 minutes', {
+    device: INITIAL_DEVICE_STATE,
+    screenNodes: nodes,
+    notifications: INITIAL_NOTIFICATIONS,
+    alarms: INITIAL_ALARMS,
+  });
+  assert.equal(timeoutRes.handled, true);
+  assert.equal(timeoutRes.nextDevice.screenTimeoutSeconds, 120);
+
+  const vibrateRes = executeOfflineCommand('vibrate mode', {
+    device: timeoutRes.nextDevice,
+    screenNodes: nodes,
+    notifications: INITIAL_NOTIFICATIONS,
+    alarms: INITIAL_ALARMS,
+  });
+  assert.equal(vibrateRes.nextDevice.ringerMode, 'vibrate');
+
+  const blockedLock = executeOfflineCommand('lock screen', {
+    device: { ...INITIAL_DEVICE_STATE, deviceAdminEnabled: false },
+    screenNodes: nodes,
+    notifications: INITIAL_NOTIFICATIONS,
+    alarms: INITIAL_ALARMS,
+  });
+  assert.equal(blockedLock.actionType, 'device-admin-required');
+  assert.equal(blockedLock.nextDevice.screenLocked, false);
+
+  const okLock = executeOfflineCommand('lock screen', {
+    device: { ...INITIAL_DEVICE_STATE, deviceAdminEnabled: true },
+    screenNodes: nodes,
+    notifications: INITIAL_NOTIFICATIONS,
+    alarms: INITIAL_ALARMS,
+  });
+  assert.equal(okLock.actionType, 'device-admin-lock');
+  assert.equal(okLock.nextDevice.screenLocked, true);
+});
+
+test('AI App Bridge routes reliably with auto-failover between ChatGPT and Gemini', () => {
+  const chatGptPrimary = INITIAL_PLUGINS.map((p) =>
+    p.mode === 'app-bridge'
+      ? { ...p, active: p.id === 'plugin-chatgpt-bridge' }
+      : p
+  );
+
+  const direct = resolveStableBridgeRoute('Summarize today tasks', chatGptPrimary, INITIAL_BRIDGE_STATE);
+  assert.equal(direct.selectedBridge, 'ChatGPT');
+  assert.equal(direct.usedFailover, false);
+
+  const failover = resolveStableBridgeRoute(
+    'Summarize today tasks',
+    chatGptPrimary,
+    { ...INITIAL_BRIDGE_STATE, chatGptConnected: false }
+  );
+  assert.equal(failover.selectedBridge, 'Google Gemini');
+  assert.equal(failover.usedFailover, true);
+
+  const check = runBridgeSelfTest('gemini', INITIAL_BRIDGE_STATE);
+  assert.equal(check.ok, true);
 });
